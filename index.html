@@ -57,6 +57,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .dim{opacity:.2}
 footer{text-align:center;color:var(--soft);font-size:.75rem;padding:14px}
 footer button{text-decoration:underline;margin-top:4px}
+.row,.cell,.grid>.sep,.pausa{position:relative}
+.ratlla{position:absolute;left:0;right:0;height:4px;margin-top:-2px;background:var(--text);border-radius:2px;box-shadow:0 1px 5px #0006,0 0 0 1px var(--bg);z-index:2;pointer-events:none}
+.row>.ratlla{left:52px}
 </style>
 </head>
 <body>
@@ -139,6 +142,13 @@ function ara(){
 }
 const esAra = (d,h) => { const n = ara(); return n.d===d && n.m>=minuts(h) && n.m<minuts(h)+60; };
 
+// Franja de l'hora actual: dins la casella, o a la pausa entre dues hores
+function ratlla(h){
+  const m = ara().m, ini = minuts(h);
+  return m>=ini && m<ini+60 ? `<i class="ratlla" style="top:${(m-ini)/60*100}%"></i>` : "";
+}
+const enPausa = (abans,h) => ara().m>=abans+60 && ara().m<minuts(h) ? '<i class="ratlla" style="top:50%"></i>' : "";
+
 function capcalera(){
   const n = ara();
   $("data").textContent = new Date().toLocaleDateString("ca-ES",{weekday:"long",day:"numeric",month:"long"});
@@ -163,32 +173,33 @@ function pinta(){
 
   const fosc = i => filtre && i.clau!==filtre ? " dim" : "";
   let out = "", abans = null;
-  const salt = h => { const s = abans!==null && minuts(h)-abans>60; abans = minuts(h); return s; };
+  let pausa = "";
+  const salt = h => { const s = abans!==null && minuts(h)-abans>60; if (s) pausa = enPausa(abans,h); abans = minuts(h); return s; };
 
   if (mode==="dia") {
     for (const f of files) {
       const h = f[0], t = f[dia+1];
-      if (salt(h)) out += `<div class="pausa">Pausa del migdia</div>`;
+      if (salt(h)) out += `<div class="pausa">Pausa del migdia${dia===ara().d?pausa:""}</div>`;
       let cos = `<div></div>`;
       if (t) {
         const i = info(t), now = esAra(dia,h);
         cos = `<div class="card${now?" now":""}${fosc(i)}" style="--c:${i.color}"><div><div class="nom">${esc(i.nom)}</div>${i.grup?`<span class="grup">${esc(i.grup)}</span>`:""}</div>${now?'<span class="tag">ARA</span>':""}</div>`;
       }
-      out += `<div class="row"><div class="hora">${esc(h)}</div>${cos}</div>`;
+      out += `<div class="row"><div class="hora">${esc(h)}</div>${cos}${dia===ara().d?ratlla(h):""}</div>`;
     }
   } else {
     const avui = ara().d;
     out = `<div class="grid"><div></div>` + CURT.map((c,i)=>`<div class="h${i===avui?" today":""}">${c}</div>`).join("");
     for (const f of files) {
-      if (salt(f[0])) out += `<div class="sep"></div>`;
+      if (salt(f[0])) out += avui>=0 && avui<5 && pausa ? `<div class="sep" style="grid-column:1/${avui+2}"></div><div class="sep" style="grid-column:${avui+2}">${pausa}</div>${avui<4?`<div class="sep" style="grid-column:${avui+3}/-1"></div>`:""}` : `<div class="sep"></div>`;
       out += `<div class="t">${esc(f[0])}</div>`;
       for (let d=0; d<5; d++) {
-        const t = f[d+1];
-        if (!t) { out += `<div class="cell empty"></div>`; continue; }
+        const t = f[d+1], franja = d===avui ? ratlla(f[0]) : "";
+        if (!t) { out += `<div class="cell empty">${franja}</div>`; continue; }
         const i = info(t);
         const nom = i.nom.replace("Programació","Progra\u00admació").replace("Curricular","Curri\u00adcular").replace("quotidianes","quoti\u00addianes");
         const grup = i.grup.replace(/\s*d'ESO/," ESO");
-        out += `<button class="cell${fosc(i)}" data-d="${d}" aria-label="${DIES[d]} ${esc(f[0])} ${esc(t)}"><span style="--c:${i.color}">${esc(nom)}<br>${esc(grup)}</span></button>`;
+        out += `<button class="cell${fosc(i)}" data-d="${d}" aria-label="${DIES[d]} ${esc(f[0])} ${esc(t)}"><span style="--c:${i.color}">${esc(nom)}<br>${esc(grup)}</span>${franja}</button>`;
       }
     }
     out += `</div>`;
@@ -250,7 +261,7 @@ document.addEventListener("click", e => {
 });
 try { files = JSON.parse(localStorage.getItem("horari")) || RESERVA; } catch(e){}
 pinta(); carrega();
-setInterval(pinta, 60000);
+setInterval(pinta, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) carrega(); });
 </script>
 </body>
